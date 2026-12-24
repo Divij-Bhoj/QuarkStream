@@ -82,10 +82,12 @@ Measured with `./gradlew benchmark`, one event at a time, 20,000 events after wa
 
 | Step | Mean | p50 | p95 | p99 |
 |---|---|---|---|---|
-| Model only | 0.51 ms | 0.50 ms | 0.54 ms | 0.63 ms |
-| JSON parsing and model | 0.52 ms | 0.52 ms | 0.55 ms | 0.62 ms |
+| Model only | 7.6 µs | 7.5 µs | 9.3 µs | 10.2 µs |
+| JSON parsing and model | 17.0 µs | 16.7 µs | 20.0 µs | 21.5 µs |
 
 Hardware and software: AMD Ryzen 5 9600X (6 cores, 12 threads), Linux 7.3, Temurin JDK 17.0.21, ONNX Runtime 1.15.1. Kafka is not included.
+
+`train_model.py` writes the forest as a single ONNX tree-ensemble node, and the service runs it on one thread. The same forest exported with `skl2onnx` is 2,710 nodes and took 0.51 ms per event on the same machine. Both give the same labels as scikit-learn on 100,000 generator events not used for training (seeds 7001 to 7004).
 
 ### Retraining
 

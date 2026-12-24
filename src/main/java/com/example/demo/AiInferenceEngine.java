@@ -50,8 +50,11 @@ public class AiInferenceEngine {
     public void init() throws IOException, OrtException {
         env = OrtEnvironment.getEnvironment();
         Resource resource = resourceLoader.getResource("classpath:model.onnx");
-        try (InputStream is = resource.getInputStream()) {
-            session = env.createSession(is.readAllBytes(), new OrtSession.SessionOptions());
+        try (InputStream is = resource.getInputStream();
+             OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
+            // Scoring one event takes microseconds, so sharing it between threads costs more than it saves.
+            options.setIntraOpNumThreads(1);
+            session = env.createSession(is.readAllBytes(), options);
         }
         checkFeatureOrder(modelFeatures());
         logger.info("Isolation Forest loaded, features: {}", EventFeatures.NAMES);
