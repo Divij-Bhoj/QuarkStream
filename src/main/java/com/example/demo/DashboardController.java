@@ -20,7 +20,9 @@ public class DashboardController {
         return Map.of(
             "processedCount", engine.getProcessedCount(),
             "anomalyCount", engine.getAnomalyCount(),
-            "latestAnomaly", engine.getLatestAnomalyPt()
+            "rejectedCount", engine.getRejectedCount(),
+            "latestAnomaly", engine.getLatestAnomalyPt(),
+            "meanInferenceMicros", engine.getMeanInferenceMicros()
         );
     }
 }

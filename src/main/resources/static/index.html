@@ -201,7 +201,7 @@
             <div class="log-container" id="logs">
                 <div class="log-entry">System booting...</div>
                 <div class="log-entry">Connecting to Kafka cluster at kafka:29092...</div>
-                <div class="log-entry">Loading ONNX model: isolation_forest_lhc.onnx...</div>
+                <div class="log-entry">Loading ONNX model: model.onnx...</div>
                 <div class="log-entry">Inference engine ready. Waiting for events.</div>
             </div>
         </section>
@@ -213,7 +213,7 @@
             </div>
             <div class="stat-card">
                 <label>Avg Inference Latency</label>
-                <div class="value">0.42ms</div>
+                <div class="value" id="latency">–</div>
             </div>
             <div class="stat-card" style="border-color: var(--anomaly);">
                 <label style="color: var(--anomaly);">Anomalies Flagged</label>
@@ -227,6 +227,7 @@
         const logContainer = document.getElementById('logs');
         const countEl = document.getElementById('count');
         const anomalyEl = document.getElementById('anomalies');
+        const latencyEl = document.getElementById('latency');
 
         let count = 0;
         let anomalies = 0;
@@ -248,6 +249,7 @@
                 // Smart Sync: Reset if backend has been restarted
                 if (data.processedCount < count) {
                     count = 0;
+                    anomalies = 0;
                     logContainer.innerHTML = '<div class="log-entry">Backend reset detected. Syncing...</div>';
                 }
 
@@ -255,12 +257,14 @@
                 if (data.processedCount > count) {
                     countEl.textContent = data.processedCount;
                     anomalyEl.textContent = data.anomalyCount;
+                    latencyEl.textContent = `${data.meanInferenceMicros.toFixed(1)} µs`;
 
-                    if (data.latestAnomaly > 1.0) { // Using 1.0 as the threshold for current trained model logic
-                        addLog(`🚨 AI_ANOMALY: High-variance signal detected (pt=${data.latestAnomaly.toFixed(2)} GeV)`, true);
+                    if (data.anomalyCount > anomalies) {
+                        addLog(`🚨 AI_ANOMALY: ${data.anomalyCount - anomalies} flagged, latest with max pT ${data.latestAnomaly.toFixed(1)} GeV`, true);
                     } else {
-                        addLog(`Event #${data.processedCount} verified normal. Nominal physics signature.`);
+                        addLog(`${data.processedCount - count} events scored, none flagged.`);
                     }
+                    anomalies = data.anomalyCount;
                     count = data.processedCount;
                 }
             } catch (e) {
