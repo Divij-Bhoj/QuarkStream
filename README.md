@@ -3,13 +3,13 @@
 ![Java CI](https://github.com/Divij-Bhoj/QuarkStream/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/github/license/Divij-Bhoj/QuarkStream)
 ![Java](https://img.shields.io/badge/Java-17-orange)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2-green)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.0-green)
 
-A real-time MLOps pipeline designed to demonstrate high-throughput physics data processing using enterprise-grade infrastructure.
+A Java service that reads simulated collision events from Kafka and flags unusual ones with an Isolation Forest served by ONNX Runtime.
 
 ## Overview
 
-QuarkStream is a distributed MLOps backend that consumes live physics telemetry from the [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the Event Generator). It performs real-time anomaly detection using a multi-feature **Isolation Forest** model running on the **ONNX Runtime**, demonstrating a production-ready AI inference chain.
+QuarkStream is a distributed MLOps backend that consumes live physics telemetry from the [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the Event Generator). It scores each event with an **Isolation Forest** running on **ONNX Runtime**, trained on events from the same generator.
 
 This project represents the **"Filtering Brain"** in a larger experimental software ecosystem, mimicking how real LHC experiments (like CMS or ATLAS) use High-Level Triggers (HLT) to filter millions of collisions.
 
@@ -36,27 +36,82 @@ graph TD
 ```
 
 1. **Ingestion:** Consumes `lhc-raw-events` from a Kafka topic.
-2. **Analysis:** Passes event payloads to an `AiInferenceEngine`.
-3. **Inference:** Uses an AI model to detect anomalies in physics telemetry.
+2. **Features:** Parses the JSON with Jackson and computes four event-level features.
+3. **Inference:** Scores the features with the Isolation Forest.
+4. **Alerting:** Logs flagged events and counts them on the dashboard. Events that cannot be read are counted as rejected, not as anomalies.
 
-4. **Alerting:** Logs detected anomalies with high precision scoring.
+## The Model
+
+The model sees four numbers per event, in this order:
+
+| Feature | Meaning |
+|---|---|
+| `max_pt` | Highest transverse momentum of any particle or jet in the event, in GeV |
+| `met` | Missing transverse energy, in GeV |
+| `num_jets` | Number of jets |
+| `num_leptons` | Number of muons plus electrons |
+
+They are defined in [`scripts/features.py`](scripts/features.py) for training and in [`EventFeatures.java`](src/main/java/com/example/demo/EventFeatures.java) for the service. The names are stored inside `model.onnx`, and the service refuses to start if its own list differs. A test also checks that both languages compute the same features and labels on 1,000 events.
+
+It is trained on 50,000 generator events, with the threshold set so that 1% of them are flagged.
+
+### Results
+
+Flag rates on 20,000 ordinary events that were not used for training (generator seed 2026):
+
+| Events | Previous model | Current model |
+|---|---|---|
+| All | 97.6% (19,521) | 1.0% (203) |
+| QCD (13,046) | 100% | 0.1% |
+| Z→μμ (4,996) | 92.7% | 2.2% |
+| tt̄ (1,958) | 94.1% | 3.8% |
+
+The previous model was trained on random numbers rather than on events.
+
+The tests take 1,000 other ordinary events and require that over 95% are flagged after either change: missing energy set to 800 GeV, or a 6,500 GeV jet added.
+
+### Limits
+
+- The events are simulated by a simplified generator. These rates say nothing about real detector data.
+- The model finds events with extreme energies. It is weak on unusual counts alone: in validation it flagged about 23% of events given 10 extra jets and 5% of events given 4 extra leptons.
+- Being flagged means "rare in the generator's output", not "new physics". The rarer Z→μμ and tt̄ events are flagged more often than QCD.
+
+### Latency
+
+Measured with `./gradlew benchmark`, one event at a time, 20,000 events after warm-up. The figures are from the slowest of three runs:
+
+| Step | Mean | p50 | p95 | p99 |
+|---|---|---|---|---|
+| Model only | 0.51 ms | 0.50 ms | 0.54 ms | 0.63 ms |
+| JSON parsing and model | 0.52 ms | 0.52 ms | 0.55 ms | 0.62 ms |
+
+Hardware and software: AMD Ryzen 5 9600X (6 cores, 12 threads), Linux 7.3, Temurin JDK 17.0.21, ONNX Runtime 1.15.1. Kafka is not included.
+
+### Retraining
+
+Build `event_generator` from [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the current model used commit `066b97d`), then:
+
+```bash
+pip install -r requirements.txt
+event_generator -n 50000 -s 1 > train.jsonl
+event_generator -n 20000 -s 2026 > heldout.jsonl
+python scripts/train_model.py --events train.jsonl --eval-events heldout.jsonl
+```
+
+This writes `model.onnx` and the expected values used by the Java tests, and prints the flag rates.
 
 ## CI/CD Pipeline
 
 The project includes a robust GitHub Actions workflow (`.github/workflows/ci.yml`) that:
 - Automatically builds the project with Gradle.
-- Executes unit tests for the AI inference logic.
-- Ensures the stability of the distributed system on every commit.
+- Runs the tests, including the flag-rate and feature-order checks on the model.
 
 ## Sample Execution Logs
 
-When the service is running, the AI engine processes high-speed telemetry and identifies anomalous physics signatures (e.g., high Transverse Momentum events):
+Flagged events are logged with the features the model saw:
 
 ```text
-2026-02-28 12:31:42 INFO  c.e.demo.QuarkStreamApplication : Started QuarkStreamApplication
-2026-02-28 12:31:47 INFO  o.s.k.l.KafkaMessageListenerContainer : mlops-anomaly-detector: partitions assigned
-2026-02-28 12:32:33 INFO  c.e.demo.LhcEventConsumer : Received physics event: {"event_id": 1772281953, "pt": 42.5, ...}
-2026-02-28 12:35:17 WARN  c.e.demo.AiInferenceEngine : 🚨 ANOMALY_DETECTED: High-Transverse Momentum Signal (pt=1500.2 GeV)
+2026-12-25T02:11:47.068+05:30  WARN 47397 --- [QuarkStream] [ntainer#0-0-C-1] com.example.demo.AiInferenceEngine       : 🚨 AI_ANOMALY: EventFeatures[maxPt=6500.0, met=50.743, numJets=6.0, numLeptons=1.0]
 ```
 
 ## MLOps Control Room [Dashboard]
@@ -64,7 +119,7 @@ When the service is running, the AI engine processes high-speed telemetry and id
 The project includes a premium real-time visualization dashboard. Once the service is running, navigate to:
 **`http://localhost:8085`**
 
-This dashboard provides a "Live Telemetry" view, showing real-time event counts and visual alerts for AI-detected anomalies.
+It shows how many events were scored and flagged, and the mean model time per event measured by the running service.
 
 ## Containerization & Orchestration
 
@@ -94,6 +149,14 @@ If you wish to run the Java application manually:
 ```bash
 ./gradlew build
 java -jar build/libs/QuarkStream-0.0.1-SNAPSHOT.jar
+```
+
+### Sending Events
+
+The LHC-data-pipeline producer publishes to the topic this service reads. To mix in some unusual events, use the injector instead:
+
+```bash
+event_generator -n 0 --rate 10 | python scripts/inject_event.py --anomaly-rate 0.05
 ```
 
 ---
