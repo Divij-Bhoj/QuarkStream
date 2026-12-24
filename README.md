@@ -59,39 +59,39 @@ It is trained on 50,000 generator events, with the threshold set so that 1% of t
 
 Flag rates on 20,000 ordinary events that were not used for training (generator seed 2026):
 
-| Events | Previous model | Current model |
+| Events | Original model | Current model |
 |---|---|---|
-| All | 97.6% (19,521) | 1.0% (203) |
-| QCD (13,046) | 100% | 0.1% |
-| Z→μμ (4,996) | 92.7% | 2.2% |
-| tt̄ (1,958) | 94.1% | 3.8% |
+| All | 97.6% (19,521) | 0.9% (188) |
+| QCD (13,046) | 100% | 0.3% |
+| Z→μμ (4,996) | 92.7% | 0.4% |
+| tt̄ (1,958) | 94.1% | 6.8% |
 
-The previous model was trained on random numbers rather than on events.
+The original model was trained on random numbers rather than on events.
 
 The tests take 1,000 other ordinary events and require that over 95% are flagged after either change: missing energy set to 800 GeV, or a 6,500 GeV jet added.
 
 ### Limits
 
 - The events are simulated by a simplified generator. These rates say nothing about real detector data.
-- The model finds events with extreme energies. It is weak on unusual counts alone: in validation it flagged about 23% of events given 10 extra jets and 5% of events given 4 extra leptons.
-- Being flagged means "rare in the generator's output", not "new physics". The rarer Z→μμ and tt̄ events are flagged more often than QCD.
+- The model finds events with extreme energies. It is weak on unusual counts alone: in validation it flagged about 16% of events given 10 extra jets and 15% of events given 4 extra leptons.
+- Being flagged means "rare in the generator's output", not "new physics". The rarer, more energetic tt̄ events are flagged most often.
 
 ### Latency
 
-Measured with `./gradlew benchmark`, one event at a time, 20,000 events after warm-up. The figures are from the slowest of three runs:
+Measured with `./gradlew benchmark`, one event at a time, 20,000 events after warm-up. Each row is from the slowest of three runs:
 
 | Step | Mean | p50 | p95 | p99 |
 |---|---|---|---|---|
-| Model only | 7.6 µs | 7.5 µs | 9.3 µs | 10.2 µs |
-| JSON parsing and model | 17.0 µs | 16.7 µs | 20.0 µs | 21.5 µs |
+| Model only | 7.9 µs | 7.7 µs | 9.7 µs | 11.8 µs |
+| JSON parsing and model | 19.4 µs | 19.2 µs | 22.9 µs | 24.6 µs |
 
 Hardware and software: AMD Ryzen 5 9600X (6 cores, 12 threads), Linux 7.3, Temurin JDK 17.0.21, ONNX Runtime 1.15.1. Kafka is not included.
 
-`train_model.py` writes the forest as a single ONNX tree-ensemble node, and the service runs it on one thread. The same forest exported with `skl2onnx` is 2,710 nodes and took 0.51 ms per event on the same machine. Both give the same labels as scikit-learn on 100,000 generator events not used for training (seeds 7001 to 7004).
+`train_model.py` writes the forest as a single ONNX tree-ensemble node, and the service runs it on one thread. An earlier forest of the same size, exported with `skl2onnx`, had 2,710 nodes and took 0.51 ms per event on the same machine. The current model gives the same labels as scikit-learn on 100,000 generator events not used for training (seeds 7001 to 7004).
 
 ### Retraining
 
-Build `event_generator` from [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the current model used commit `066b97d`), then:
+Build `event_generator` from [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the current model used commit `1fdec4d`), then:
 
 ```bash
 pip install -r requirements.txt
