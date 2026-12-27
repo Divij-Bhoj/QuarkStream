@@ -22,3 +22,12 @@ jobs:
       run: ./gradlew build
     - name: Run Model Inference Unit Tests
       run: ./gradlew test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v3
+    - name: Start the stack from a fresh clone
+      run: docker compose up --build -d
+    - name: Wait for the dashboard
+      run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8085/actuator/health

@@ -138,7 +138,7 @@ It shows how many events were scored and flagged, and the mean model time per ev
 
 ### Running Pure Infrastructure (Docker)
 
-The recommended way to run the full stack is via Docker Compose:
+The recommended way to run the full stack is via Docker Compose. It works on a fresh clone and needs only Docker, because the image builds the jar itself:
 
 ```bash
 sudo docker compose up --build
