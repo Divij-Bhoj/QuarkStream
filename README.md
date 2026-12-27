@@ -1,4 +1,4 @@
-# QuarkStream: Distributed AI Anomaly Detection Service
+# QuarkStream: Anomaly Detection Service
 
 ![Java CI](https://github.com/Divij-Bhoj/QuarkStream/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/github/license/Divij-Bhoj/QuarkStream)
@@ -9,7 +9,7 @@ A Java service that reads simulated collision events from Kafka and flags unusua
 
 ## Overview
 
-QuarkStream is a distributed MLOps backend that consumes live physics telemetry from the [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the Event Generator). It scores each event with an **Isolation Forest** running on **ONNX Runtime**, trained on events from the same generator.
+QuarkStream is a Java backend that consumes simulated events from the [LHC-data-pipeline](https://github.com/Divij-Bhoj/LHC-data-pipeline) (the Event Generator). It scores each event with an **Isolation Forest** running on **ONNX Runtime**, trained on events from the same generator.
 
 This project represents the **"Filtering Brain"** in a larger experimental software ecosystem, mimicking how real LHC experiments (like CMS or ATLAS) use High-Level Triggers (HLT) to filter millions of collisions.
 
@@ -104,9 +104,10 @@ This writes `model.onnx` and the expected values used by the Java tests, and pri
 
 ## CI/CD Pipeline
 
-The project includes a robust GitHub Actions workflow (`.github/workflows/ci.yml`) that:
+The project includes a GitHub Actions workflow (`.github/workflows/ci.yml`) that:
 - Automatically builds the project with Gradle.
 - Runs the tests, including the flag-rate and feature-order checks on the model.
+- Starts the Docker Compose stack and checks that the service comes up.
 
 ## Sample Execution Logs
 
@@ -116,10 +117,12 @@ Flagged events are logged with the features the model saw:
 2026-12-25T02:11:47.068+05:30  WARN 47397 --- [QuarkStream] [ntainer#0-0-C-1] com.example.demo.AiInferenceEngine       : 🚨 AI_ANOMALY: EventFeatures[maxPt=6500.0, met=50.743, numJets=6.0, numLeptons=1.0]
 ```
 
-## MLOps Control Room [Dashboard]
+## Dashboard
 
-The project includes a premium real-time visualization dashboard. Once the service is running, navigate to:
-**`http://localhost:8085`**
+The project includes a live web dashboard. Once the service is running, open:
+
+- **`http://localhost:8085`** when started with Docker Compose, which maps port 8085 to the service
+- **`http://localhost:8080`** when you run the jar directly
 
 It shows how many events were scored and flagged, and the mean model time per event measured by the running service.
 
@@ -127,7 +130,7 @@ It shows how many events were scored and flagged, and the mean model time per ev
 
 - **Docker:** `Dockerfile` provided for standard OCI containerization.
 - **Docker Compose:** Orchestrates the full stack (Zookeeper + Kafka + QuarkStream).
-- **Kubernetes:** `k8s/deployment.yaml` included for resilient, scalable deployment.
+- **Kubernetes:** `k8s/deployment.yaml` included. It runs one replica.
 
 ## Getting Started
 
@@ -138,7 +141,7 @@ It shows how many events were scored and flagged, and the mean model time per ev
 
 ### Running Pure Infrastructure (Docker)
 
-The recommended way to run the full stack is via Docker Compose:
+The recommended way to run the full stack is via Docker Compose. It works on a fresh clone and needs only Docker, because the image builds the jar itself:
 
 ```bash
 sudo docker compose up --build
@@ -152,6 +155,8 @@ If you wish to run the Java application manually:
 ./gradlew build
 java -jar build/libs/QuarkStream-0.0.1-SNAPSHOT.jar
 ```
+
+The dashboard is then at `http://localhost:8080`.
 
 ### Sending Events
 
