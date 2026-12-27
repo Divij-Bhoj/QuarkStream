@@ -118,8 +118,10 @@ Flagged events are logged with the features the model saw:
 
 ## MLOps Control Room [Dashboard]
 
-The project includes a premium real-time visualization dashboard. Once the service is running, navigate to:
-**`http://localhost:8085`**
+The project includes a premium real-time visualization dashboard. Once the service is running, open:
+
+- **`http://localhost:8085`** when started with Docker Compose, which maps port 8085 to the service
+- **`http://localhost:8080`** when you run the jar directly
 
 It shows how many events were scored and flagged, and the mean model time per event measured by the running service.
 
@@ -152,6 +154,8 @@ If you wish to run the Java application manually:
 ./gradlew build
 java -jar build/libs/QuarkStream-0.0.1-SNAPSHOT.jar
 ```
+
+The dashboard is then at `http://localhost:8080`.
 
 ### Sending Events
 
